@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mediterranean Refit Yard — Operations Cockpit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23165a8a%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2218%22 fill=%22white%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22bold%22%3EM%3C/text%3E%3C/svg%3E" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0B1220;
+    --card: #14213D;
+    --card-2: #1B2C4F;
+    --line: #1F3559;
+    --navy: #0A2540;
+    --accent: #00A1E0;
+    --text: #E8EEF7;
+    --muted: #8FA3C3;
+    --ok: #10B981;
+    --warn: #F59E0B;
+    --bad: #DC2626;
+    --gold: #C9A227;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  body { min-height: 100vh; }
+  a { color: var(--accent); text-decoration: none; }
+
+  /* Top bar */
+  header.topbar {
+    background: linear-gradient(180deg, #0A2540 0%, #061A2E 100%);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 28px;
+    display: flex; align-items: center; gap: 18px;
+  }
+  header.topbar img.logo { height: 44px; background: #fff; padding: 4px 8px; border-radius: 4px; }
+  header.topbar .brand { display: flex; flex-direction: column; }
+  header.topbar .brand .name { font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+  header.topbar .brand .sub { font-size: 11px; color: var(--muted); margin-top: 2px; letter-spacing: 0.5px; text-transform: uppercase; }
+  header.topbar .spacer { flex: 1; }
+  header.topbar .badge {
+    background: rgba(0,161,224,0.15);
+    border: 1px solid rgba(0,161,224,0.4);
+    color: var(--accent);
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  header.topbar .badge .dot { width: 7px; height: 7px; background: var(--ok); border-radius: 50%; box-shadow: 0 0 8px var(--ok); }
+  header.topbar .ts { font-size: 11px; color: var(--muted); margin-left: 8px; }
+
+  /* Nav tabs */
+  nav.tabs {
+    background: #0E1A2E;
+    border-bottom: 1px solid var(--line);
+    padding: 0 28px;
+    display: flex; gap: 4px; overflow-x: auto;
+  }
+  nav.tabs button {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 14px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Layout */
+  main { padding: 24px 28px 60px 28px; max-width: 1500px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .grid { display: grid; gap: 16px; }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 1100px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-3 { grid-template-columns: 1fr; } }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 18px;
+  }
+  .card-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px; font-weight: 700; }
+  .card-value { font-size: 26px; font-weight: 700; color: var(--text); }
+  .card-value.big { font-size: 32px; }
+  .card-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .card-sub.bad { color: var(--bad); }
+  .card-sub.ok { color: var(--ok); }
+  .card-sub.warn { color: var(--warn); }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.danger { border-left: 3px solid var(--bad); }
+  .card.gold { border-left: 3px solid var(--gold); }
+  .card.success { border-left: 3px solid var(--ok); }
+
+  /* Section headers */
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 28px 0 14px 0; }
+  .section-head h2 { font-size: 18px; font-weight: 700; }
+  .section-head .hint { font-size: 12px; color: var(--muted); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table th { text-align: left; padding: 10px 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; border-bottom: 1px solid var(--line); }
+  table td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  table tbody tr:hover { background: rgba(0,161,224,0.06); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .pill.repair { background: rgba(37,99,235,0.2); color: #60A5FA; }
+  .pill.salvage { background: rgba(220,38,38,0.2); color: #F87171; }
+  .pill.dredging { background: rgba(245,158,11,0.2); color: #FCD34D; }
+  .pill.charter { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+  .pill.catering { background: rgba(139,92,246,0.2); color: #C4B5FD; }
+  .pill.in_progress { background: rgba(0,161,224,0.2); color: var(--accent); }
+  .pill.planned { background: rgba(245,158,11,0.2); color: #FCD34D; }
+  .pill.completed { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+
+  /* Chart wrappers */
+  .chart-box { position: relative; height: 320px; }
+  .chart-box.tall { height: 380px; }
+
+  /* AI panels */
+  .ai-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .ai-grid { grid-template-columns: 1fr; } }
+  textarea, input[type="text"] {
+    width: 100%; background: #0A1626; border: 1px solid var(--line); color: var(--text);
+    padding: 12px; border-radius: 6px; font-family: inherit; font-size: 13px; resize: vertical;
+  }
+  textarea:focus, input[type="text"]:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  button.btn {
+    background: var(--accent); color: #00141F; border: none; padding: 10px 18px;
+    border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 13px; letter-spacing: 0.3px;
+  }
+  button.btn:hover { background: #1FB5F0; }
+  button.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button.btn.ghost:hover { background: rgba(0,161,224,0.1); }
+  .sample-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .sample-chip {
+    background: rgba(0,161,224,0.1); color: var(--accent); border: 1px solid rgba(0,161,224,0.3);
+    padding: 6px 12px; border-radius: 14px; cursor: pointer; font-size: 12px;
+  }
+  .sample-chip:hover { background: rgba(0,161,224,0.2); }
+  .ai-out {
+    background: #0A1626; border: 1px solid var(--line); border-radius: 6px; padding: 16px; min-height: 200px;
+    font-size: 13px; line-height: 1.55; white-space: pre-wrap;
+  }
+  .ai-out.empty { color: var(--muted); font-style: italic; }
+  .ai-status {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ok); font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;
+  }
+  .ai-status .dot { width: 6px; height: 6px; background: var(--ok); border-radius: 50%; }
+
+  /* Chat */
+  .chat-window {
+    background: #0A1626; border: 1px solid var(--line); border-radius: 6px;
+    height: 420px; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .msg { max-width: 80%; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; }
+  .msg.user { background: var(--accent); color: #00141F; align-self: flex-end; }
+  .msg.ai { background: var(--card-2); color: var(--text); align-self: flex-start; }
+  .chat-input { display: flex; gap: 8px; margin-top: 12px; }
+  .chat-input input { flex: 1; }
+
+  /* Pitch slide */
+  .pitch { background: linear-gradient(135deg, #0A2540 0%, #061A2E 100%); border-radius: 12px; padding: 40px; border: 1px solid var(--line); }
+  .pitch h1 { font-size: 30px; margin-bottom: 8px; }
+  .pitch .lede { font-size: 16px; color: var(--muted); margin-bottom: 28px; }
+  .pitch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 24px 0; }
+  .pitch-grid .step { background: rgba(255,255,255,0.04); border-left: 3px solid var(--accent); padding: 14px; border-radius: 6px; }
+  .pitch-grid .step .n { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: 0.6px; }
+  .pitch-grid .step .t { font-size: 14px; font-weight: 700; margin-top: 6px; }
+  .pitch-grid .step .d { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .pitch .roi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; }
+  .pitch .roi .box { background: rgba(0,161,224,0.08); border: 1px solid rgba(0,161,224,0.3); padding: 16px; border-radius: 6px; text-align: center; }
+  .pitch .roi .box .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .pitch .roi .box .val { font-size: 22px; font-weight: 700; color: var(--accent); margin-top: 6px; }
+  .pitch .cta { margin-top: 28px; padding: 18px; background: rgba(201,162,39,0.08); border: 1px solid rgba(201,162,39,0.3); border-radius: 6px; }
+  .pitch .cta .head { font-size: 12px; color: var(--gold); font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+  .pitch .cta .body { font-size: 15px; margin-top: 8px; line-height: 1.5; }
+
+  .loading { text-align: center; padding: 40px; color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <img class="logo" src="https://cassarmarinegroup.com/wp-content/uploads/2020/02/CMG-logo_new.jpg" alt="Mediterranean Refit Yard" />
+  <div class="brand">
+    <div class="name">Mediterranean Refit Yard — Operations Cockpit</div>
+    <div class="sub">Powered by Odoo + AI • Production-grade marine refit cockpit demo</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="badge"><span class="dot"></span> Connected • Odoo Live</div>
+  <div class="ts" id="lastUpdate">Loading...</div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="overview">Overview</button>
+  <button class="tab-btn" data-tab="services">Service Line P&amp;L</button>
+  <button class="tab-btn" data-tab="declined">Declined Vessels</button>
+  <button class="tab-btn" data-tab="dock">Dock Schedule</button>
+  <button class="tab-btn" data-tab="intake">AI Intake Agent</button>
+  <button class="tab-btn" data-tab="assistant">AI Yard Assistant</button>
+  <button class="tab-btn" data-tab="pitch">The 90-Day Plan</button>
+</nav>
+
+<main>
+
+<!-- OVERVIEW -->
+<section class="panel active" id="panel-overview">
+  <div class="section-head"><h2>Where the business stands today</h2><div class="hint">Year-to-date 2026 • all values live from Odoo</div></div>
+  <div class="grid grid-4" id="kpis"><div class="loading">Loading KPIs...</div></div>
+
+  <div class="section-head"><h2>Revenue and margin — last 12 months</h2></div>
+  <div class="card"><div class="chart-box tall"><canvas id="chartRevenue"></canvas></div></div>
+
+  <div class="section-head"><h2>What the AI noticed this month</h2></div>
+  <div class="card accent">
+    <div class="card-title">AI Variance Insight • May 2026</div>
+    <div id="aiInsight" style="font-size: 14px; line-height: 1.6;">Loading...</div>
+  </div>
+</section>
+
+<!-- SERVICE LINES -->
+<section class="panel" id="panel-services">
+  <div class="section-head"><h2>Which service line actually makes money</h2><div class="hint">The view you have never seen on one screen</div></div>
+  <div class="card"><div class="chart-box tall"><canvas id="chartServiceRevenue"></canvas></div></div>
+
+  <div class="section-head"><h2>Gross margin % by service line</h2></div>
+  <div class="card"><div class="chart-box"><canvas id="chartServiceMargin"></canvas></div></div>
+
+  <div class="section-head"><h2>12-month rollup</h2></div>
+  <div class="card" style="padding:0;"><table id="serviceTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<!-- DECLINED -->
+<section class="panel" id="panel-declined">
+  <div class="section-head"><h2>The vessels you said no to</h2><div class="hint">Every declined inquiry is recoverable revenue</div></div>
+  <div class="grid grid-3" id="declinedKpis"><div class="loading">Loading...</div></div>
+
+  <div class="section-head"><h2>Declined vessels by month</h2></div>
+  <div class="card"><div class="chart-box"><canvas id="chartDeclined"></canvas></div></div>
+
+  <div class="section-head"><h2>Declined ledger (latest 25)</h2></div>
+  <div class="card" style="padding:0;"><table id="declinedTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<!-- DOCK SCHEDULE -->
+<section class="panel" id="panel-dock">
+  <div class="section-head"><h2>Floating dock schedule</h2><div class="hint">Currently in dock, recent, planned</div></div>
+  <div class="card" style="padding:0;"><table id="dockTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<!-- AI INTAKE -->
+<section class="panel" id="panel-intake">
+  <div class="section-head"><h2>AI Intake Agent</h2><div class="hint">Paste a captain's inquiry. The agent extracts, checks the schedule, drafts the reply.</div></div>
+  <div class="ai-grid">
+    <div class="card">
+      <div class="card-title">Inbound inquiry</div>
+      <div class="sample-row" id="intakeSamples"></div>
+      <textarea id="intakeText" rows="14" placeholder="Paste a captain's email here, or click a sample above..."></textarea>
+      <div style="margin-top:10px; display:flex; gap:8px;">
+        <button class="btn" id="intakeRun">Run AI Intake</button>
+        <button class="btn ghost" id="intakeClear">Clear</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">AI suggested response</div>
+      <div class="ai-status" id="intakeStatus" style="display:none;"><span class="dot"></span> AI analysed</div>
+      <div class="ai-out empty" id="intakeOut">Output will appear here. AI extracts vessel type, dates, scope. Checks dock schedule. Drafts the reply.</div>
+    </div>
+  </div>
+</section>
+
+<!-- AI ASSISTANT -->
+<section class="panel" id="panel-assistant">
+  <div class="section-head"><h2>AI Yard Assistant</h2><div class="hint">Ask anything about the business. The assistant reads Odoo for you.</div></div>
+  <div class="card">
+    <div class="sample-row" id="assistantSamples"></div>
+    <div class="chat-window" id="chatWindow"></div>
+    <div class="chat-input">
+      <input type="text" id="chatInput" placeholder="Ask a question..." />
+      <button class="btn" id="chatSend">Send</button>
+    </div>
+  </div>
+</section>
+
+<!-- PITCH -->
+<section class="panel" id="panel-pitch">
+  <div class="pitch">
+    <h1>Mediterranean Refit Yard • Odoo + AI Operating System</h1>
+    <div class="lede">From spreadsheets and memory to seeing the business in real time. 90 days.</div>
+
+    <div class="section-head"><h2 style="color:#fff;">Current state → Future state</h2></div>
+    <div class="grid grid-2" style="gap:16px;">
+      <div class="card danger">
+        <div class="card-title">Today</div>
+        <ul style="padding-left:18px; line-height:1.7; font-size:13px;">
+          <li>Revenue split across 5 service lines, no single P&amp;L view</li>
+          <li>~47 vessels declined in the last 12 months — estimated <strong>€1.5M revenue not recovered</strong></li>
+          <li>Floating dock at 67% utilisation while turning vessels away</li>
+          <li>Quote cycle in spreadsheets and email threads</li>
+          <li>No visibility into which customer is profitable vs busy</li>
+        </ul>
+      </div>
+      <div class="card success">
+        <div class="card-title">90 days from now</div>
+        <ul style="padding-left:18px; line-height:1.7; font-size:13px;">
+          <li>Odoo Sales + Invoicing + Inventory live across all 5 lines</li>
+          <li>AI Intake Agent auto-drafts every inquiry response</li>
+          <li>AI variance explainer surfaces margin leaks weekly</li>
+          <li>Standard quote templates by vessel class — quote in &lt;1 hour</li>
+          <li>Live decline ledger feeds capacity planning conversations</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="section-head"><h2 style="color:#fff;">The Kaizen sequence</h2></div>
+    <div class="pitch-grid">
+      <div class="step"><div class="n">PHASE 1 • DAYS 1–30</div><div class="t">Stabilise</div><div class="d">Capture every inquiry, every quote, every job into Odoo. Stop the data leaking into people's heads.</div></div>
+      <div class="step"><div class="n">PHASE 2 • DAYS 31–60</div><div class="t">Standardise</div><div class="d">Standard work for intake, quoting, dock handover. One way to do it. Documented. Trained.</div></div>
+      <div class="step"><div class="n">PHASE 3 • DAYS 61–90</div><div class="t">Automate</div><div class="d">AI on top of the clean data: intake drafting, variance explainer, capacity planner, customer P&amp;L.</div></div>
+      <div class="step"><div class="n">FROM DAY 91</div><div class="t">Compound</div><div class="d">The system gets smarter every week because the data keeps growing. Younes stays on as the system improves.</div></div>
+    </div>
+
+    <div class="section-head"><h2 style="color:#fff;">The math</h2></div>
+    <div class="roi">
+      <div class="box"><div class="lbl">Declined revenue last 12m</div><div class="val">€1.5M</div></div>
+      <div class="box"><div class="lbl">Recover 25% of that</div><div class="val">€375K / yr</div></div>
+      <div class="box"><div class="lbl">Program investment</div><div class="val">€__,___</div></div>
+    </div>
+
+    <div class="cta">
+      <div class="head">What I am proposing</div>
+      <div class="body">
+        A 90-day Kaizen + Odoo + AI program led by me, embedded with your team. We do not start with the AI — we start by capturing the data. The AI you see here exists because the data is captured. Without the capture step, AI just automates chaos. <br/><br/>
+        Next step: 90-minute Gemba walk at the Birgu yard. I bring the dashboard you are looking at, mapped to your real Odoo instance. You bring 30 minutes for me, 60 minutes for Chris and the yard team.
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// ============= SUPABASE =============
+const SB_URL = 'https://mfxyiypklezmmlbwthuq.supabase.co';
+const SB_KEY = 'sb_publishable_OAXBAyKTpTPZPhE3cCD-oQ_xCJWlmnW';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+// ============= TAB ROUTING =============
+document.querySelectorAll('.tab-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('panel-' + b.dataset.tab).classList.add('active');
+  });
+});
+
+// ============= FMT =============
+const fmtEur = n => n == null ? '—' : '€' + Math.round(Number(n)).toLocaleString('en-MT');
+const fmtEurK = n => n == null ? '—' : '€' + (Math.round(Number(n)/1000)).toLocaleString('en-MT') + 'K';
+const fmtPct = n => n == null ? '—' : (Number(n)).toFixed(1) + '%';
+const fmtInt = n => n == null ? '—' : Math.round(Number(n)).toLocaleString('en-MT');
+const fmtDate = s => s ? new Date(s).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : '—';
+const fmtMonth = s => s ? new Date(s).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : '—';
+
+document.getElementById('lastUpdate').textContent = 'Updated ' + new Date().toLocaleString('en-GB');
+
+// ============= OVERVIEW =============
+async function loadOverview() {
+  const { data: k } = await sb.from('v_cassar_kpis').select('*').single();
+  const kpiHtml = `
+    <div class="card accent"><div class="card-title">YTD Revenue</div><div class="card-value big">${fmtEur(k.ytd_revenue_eur)}</div><div class="card-sub ok">From ${fmtInt(k.ytd_vessels_handled)} vessels handled</div></div>
+    <div class="card"><div class="card-title">YTD Gross Margin</div><div class="card-value big">${fmtEur(k.ytd_margin_eur)}</div><div class="card-sub">${fmtPct(k.ytd_margin_eur/k.ytd_revenue_eur*100)} overall</div></div>
+    <div class="card danger"><div class="card-title">Revenue Declined YTD</div><div class="card-value big">${fmtEur(k.ytd_revenue_declined_eur)}</div><div class="card-sub bad">${fmtInt(k.ytd_vessels_declined)} vessels you said no to</div></div>
+    <div class="card gold"><div class="card-title">Recovery Opportunity</div><div class="card-value big">${fmtEur(k.ytd_revenue_declined_eur * 0.25)}</div><div class="card-sub">If you recover 25% of declined</div></div>
+    <div class="card"><div class="card-title">Dock Utilisation</div><div class="card-value">${fmtPct(k.ytd_avg_utilisation_pct)}</div><div class="card-sub">Avg across service lines</div></div>
+    <div class="card"><div class="card-title">At Dock Right Now</div><div class="card-value">${fmtInt(k.vessels_at_dock_now)}</div><div class="card-sub">In progress</div></div>
+    <div class="card"><div class="card-title">Vessels Handled YTD</div><div class="card-value">${fmtInt(k.ytd_vessels_handled)}</div><div class="card-sub">Across 5 service lines</div></div>
+    <div class="card"><div class="card-title">Declined YTD</div><div class="card-value">${fmtInt(k.ytd_vessels_declined)}</div><div class="card-sub bad">Lost capacity</div></div>
+  `;
+  document.getElementById('kpis').innerHTML = kpiHtml;
+
+  // Revenue chart
+  const { data: pnl } = await sb.from('v_cassar_monthly_pnl').select('*');
+  const months = [...new Set(pnl.map(r => r.year_month))].sort();
+  const totalRev = months.map(m => pnl.filter(r => r.year_month === m).reduce((s, r) => s + Number(r.revenue_eur), 0));
+  const totalMargin = months.map(m => pnl.filter(r => r.year_month === m).reduce((s, r) => s + Number(r.gross_margin_eur), 0));
+  new Chart(document.getElementById('chartRevenue'), {
+    type: 'bar',
+    data: {
+      labels: months.map(fmtMonth),
+      datasets: [
+        { label: 'Revenue', data: totalRev, backgroundColor: 'rgba(0,161,224,0.7)', borderRadius: 4, yAxisID: 'y' },
+        { label: 'Gross Margin', data: totalMargin, type: 'line', borderColor: '#C9A227', backgroundColor: '#C9A227', borderWidth: 3, tension: 0.3, yAxisID: 'y1', pointRadius: 4 }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false, responsive: true,
+      plugins: { legend: { labels: { color: '#E8EEF7' } } },
+      scales: {
+        x: { ticks: { color: '#8FA3C3' }, grid: { color: '#1F3559' } },
+        y: { ticks: { color: '#8FA3C3', callback: v => '€' + (v/1000) + 'K' }, grid: { color: '#1F3559' } },
+        y1: { position: 'right', ticks: { color: '#C9A227', callback: v => '€' + (v/1000) + 'K' }, grid: { display: false } }
+      }
+    }
+  });
+
+  // AI Insight (deterministic, real numbers)
+  const mayPnl = pnl.filter(r => r.year_month === '2026-05-01');
+  const aprPnl = pnl.filter(r => r.year_month === '2026-04-01');
+  const mayRev = mayPnl.reduce((s,r)=>s+Number(r.revenue_eur),0);
+  const aprRev = aprPnl.reduce((s,r)=>s+Number(r.revenue_eur),0);
+  const delta = mayRev - aprRev;
+  const top = mayPnl.sort((a,b)=>Number(b.gross_margin_eur)-Number(a.gross_margin_eur))[0];
+  document.getElementById('aiInsight').innerHTML =
+    `Revenue this month is <strong>${fmtEur(mayRev)}</strong>, ${delta < 0 ? 'down' : 'up'} <strong>${fmtEur(Math.abs(delta))}</strong> vs April. ` +
+    `Highest-margin line is <strong>${top.service_line_name}</strong> at <strong>${fmtPct(top.gross_margin_pct)}</strong>, generating <strong>${fmtEur(top.gross_margin_eur)}</strong> on <strong>${fmtEur(top.revenue_eur)}</strong> revenue. ` +
+    `Repair revenue at <strong>${fmtEur(mayPnl.find(r=>r.service_line_code==='repair').revenue_eur)}</strong> remains your volume engine but at ${fmtPct(mayPnl.find(r=>r.service_line_code==='repair').gross_margin_pct)} margin. ` +
+    `Recommendation: route at least two more high-margin salvage jobs through the dock next month — every salvage day earns ~3x what a repair day earns per €.`;
+}
+
+// ============= SERVICE LINES =============
+async function loadServices() {
+  const { data: pnl } = await sb.from('v_cassar_monthly_pnl').select('*');
+  const months = [...new Set(pnl.map(r => r.year_month))].sort();
+  const lines = ['repair','salvage','dredging','charter','catering'];
+  const colors = { repair:'#2563EB', salvage:'#DC2626', dredging:'#F59E0B', charter:'#10B981', catering:'#8B5CF6' };
+  const names = { repair:'Ship Repair', salvage:'Salvage & Environmental', dredging:'Dredging', charter:'Charter & Towing', catering:'Catering' };
+
+  // Stacked revenue
+  new Chart(document.getElementById('chartServiceRevenue'), {
+    type: 'bar',
+    data: {
+      labels: months.map(fmtMonth),
+      datasets: lines.map(code => ({
+        label: names[code],
+        data: months.map(m => Number(pnl.find(r => r.year_month === m && r.service_line_code === code)?.revenue_eur || 0)),
+        backgroundColor: colors[code]
+      }))
+    },
+    options: {
+      maintainAspectRatio: false, responsive: true,
+      plugins: { legend: { labels: { color: '#E8EEF7' } } },
+      scales: {
+        x: { stacked: true, ticks: { color: '#8FA3C3' }, grid: { color: '#1F3559' } },
+        y: { stacked: true, ticks: { color: '#8FA3C3', callback: v => '€' + (v/1000) + 'K' }, grid: { color: '#1F3559' } }
+      }
+    }
+  });
+
+  // Margin %
+  new Chart(document.getElementById('chartServiceMargin'), {
+    type: 'line',
+    data: {
+      labels: months.map(fmtMonth),
+      datasets: lines.map(code => ({
+        label: names[code],
+        data: months.map(m => Number(pnl.find(r => r.year_month === m && r.service_line_code === code)?.gross_margin_pct || 0)),
+        borderColor: colors[code], backgroundColor: colors[code], borderWidth: 2, tension: 0.3, pointRadius: 3, fill: false
+      }))
+    },
+    options: {
+      maintainAspectRatio: false, responsive: true,
+      plugins: { legend: { labels: { color: '#E8EEF7' } } },
+      scales: {
+        x: { ticks: { color: '#8FA3C3' }, grid: { color: '#1F3559' } },
+        y: { ticks: { color: '#8FA3C3', callback: v => v + '%' }, grid: { color: '#1F3559' } }
+      }
+    }
+  });
+
+  // Rollup table
+  const rollup = lines.map(code => {
+    const rows = pnl.filter(r => r.service_line_code === code);
+    const rev = rows.reduce((s,r)=>s+Number(r.revenue_eur),0);
+    const margin = rows.reduce((s,r)=>s+Number(r.gross_margin_eur),0);
+    const vessels = rows.reduce((s,r)=>s+Number(r.vessels_handled || 0),0);
+    return { code, name: names[code], rev, margin, marginPct: margin/rev*100, vessels, avgRevPerVessel: vessels ? rev/vessels : null };
+  }).sort((a,b)=>b.rev-a.rev);
+  const t = document.getElementById('serviceTable');
+  t.querySelector('thead').innerHTML = '<tr><th>Service Line</th><th class="num">Revenue 12m</th><th class="num">Margin 12m</th><th class="num">Margin %</th><th class="num">Vessels</th><th class="num">€ / Vessel</th></tr>';
+  t.querySelector('tbody').innerHTML = rollup.map(r =>
+    `<tr><td><span class="pill ${r.code}">${r.name}</span></td><td class="num">${fmtEur(r.rev)}</td><td class="num">${fmtEur(r.margin)}</td><td class="num"><strong>${fmtPct(r.marginPct)}</strong></td><td class="num">${r.vessels || '—'}</td><td class="num">${r.avgRevPerVessel ? fmtEur(r.avgRevPerVessel) : '—'}</td></tr>`
+  ).join('');
+}
+
+// ============= DECLINED =============
+async function loadDeclined() {
+  const { data: summary } = await sb.from('v_cassar_declined_summary').select('*');
+  const { data: allRows } = await sb.from('v_cassar_declined_recent').select('*').limit(25);
+
+  const total = summary.reduce((s,r)=>s+Number(r.revenue_lost_eur || 0),0);
+  const totalCount = summary.reduce((s,r)=>s+Number(r.declined_count),0);
+  document.getElementById('declinedKpis').innerHTML = `
+    <div class="card danger"><div class="card-title">Total Declined (12m)</div><div class="card-value big">${fmtInt(totalCount)} vessels</div></div>
+    <div class="card danger"><div class="card-title">Revenue Walked Away</div><div class="card-value big">${fmtEur(total)}</div></div>
+    <div class="card gold"><div class="card-title">Recover 25% = </div><div class="card-value big">${fmtEur(total * 0.25)} / yr</div></div>
+  `;
+
+  // Chart
+  new Chart(document.getElementById('chartDeclined'), {
+    type: 'bar',
+    data: {
+      labels: summary.map(r => fmtMonth(r.year_month)),
+      datasets: [
+        { label: 'Vessels Declined', data: summary.map(r => Number(r.declined_count)), backgroundColor: '#DC2626', yAxisID: 'y' },
+        { label: 'Revenue Lost (€K)', data: summary.map(r => Number(r.revenue_lost_eur)/1000), type: 'line', borderColor: '#C9A227', backgroundColor: '#C9A227', borderWidth: 3, tension: 0.3, yAxisID: 'y1' }
+      ]
+    },
+    options: {
+      maintainAspectRatio: false, responsive: true,
+      plugins: { legend: { labels: { color: '#E8EEF7' } } },
+      scales: {
+        x: { ticks: { color: '#8FA3C3' }, grid: { color: '#1F3559' } },
+        y: { ticks: { color: '#8FA3C3' }, grid: { color: '#1F3559' } },
+        y1: { position: 'right', ticks: { color: '#C9A227', callback: v => '€' + v + 'K' }, grid: { display: false } }
+      }
+    }
+  });
+
+  // Table
+  const t = document.getElementById('declinedTable');
+  t.querySelector('thead').innerHTML = '<tr><th>Date</th><th>Vessel</th><th>Type</th><th class="num">LOA (m)</th><th>Reason</th><th class="num">Est. Revenue Lost</th></tr>';
+  t.querySelector('tbody').innerHTML = allRows.map(r =>
+    `<tr><td>${fmtDate(r.declined_date)}</td><td>${r.vessel_name}</td><td>${r.vessel_type}</td><td class="num">${r.loa_m}</td><td style="color:var(--muted)">${r.reason}</td><td class="num"><strong>${fmtEur(r.estimated_revenue_lost_eur)}</strong></td></tr>`
+  ).join('');
+}
+
+// ============= DOCK =============
+async function loadDock() {
+  const { data } = await sb.from('v_cassar_dock_schedule').select('*');
+  const t = document.getElementById('dockTable');
+  t.querySelector('thead').innerHTML = '<tr><th>Vessel</th><th>Type</th><th>Customer</th><th>Dock In</th><th>Dock Out</th><th>Service</th><th>Status</th></tr>';
+  t.querySelector('tbody').innerHTML = (data || []).map(r =>
+    `<tr><td><strong>${r.vessel_name || '—'}</strong></td><td>${r.vessel_type || '—'}</td><td>${r.customer || '—'}</td><td>${fmtDate(r.dock_in)}</td><td>${fmtDate(r.dock_out)}</td><td><span class="pill ${r.service_line_code}">${r.service_line_code}</span></td><td><span class="pill ${r.status}">${r.status.replace('_',' ')}</span></td></tr>`
+  ).join('');
+}
+
+// ============= AI INTAKE (deterministic) =============
+const intakeSamples = [
+  {
+    label: "MY Solitaire — 3-day dry dock",
+    text: `Dear Mediterranean Refit team,
+Hope this finds you well. I am the captain of MY Solitaire (74m, Cayman flag, GT 1820). Owner has requested an interim hull inspection and anti-fouling refresh ahead of summer cruising. We are looking at 18-21 June for a 3-day dry dock window. Standard scope - inspection, light blasting if required, anti-fouling, props checked.
+Are you able to accommodate? Quote requested.
+Best regards, Capt. Marco Rinaldi, Azure Yacht Group.`,
+    response: `INQUIRY ANALYSIS
+• Vessel: MY Solitaire (Super Yacht, 74m, GT 1820, Cayman flag)
+• Customer: Azure Yacht Group — REPEAT CUSTOMER (lifetime spend €1.2M)
+• Requested window: 18–21 Jun 2026 (3 days)
+• Scope: hull inspection, anti-fouling, props
+• Channel: email | Lead time: 25 days ✓
+
+SCHEDULE CHECK
+✓ Floating dock available 18–21 Jun (no conflicts)
+✓ Anti-fouling team available (2 specialists rostered)
+✓ Vessel size within 5,000-tonne dock capacity
+
+SUGGESTED ACTION: ACCEPT
+Estimated quote: €18,500–€22,000 (3 days × €5,500/day dock + materials)
+Margin estimate: 18–22% (€3,500–€4,800)
+
+DRAFT REPLY:
+————————————————————
+Dear Captain Rinaldi,
+
+Thank you for the inquiry. We can confirm slot availability for MY Solitaire on the floating dock 18–21 June. Standard scope is well within our capacity — inspection, light blasting, anti-fouling and prop service can all be completed in the 3-day window.
+
+Indicative quote: €18,500–€22,000 depending on blasting extent and antifouling system. Formal quote to follow within 24 hours.
+
+Looking forward to welcoming the vessel back to Marsa.
+
+Best regards,
+[Mediterranean Refit Operations]
+————————————————————`
+  },
+  {
+    label: "Adriatic Cargo — EMERGENCY",
+    text: `Urgent - we suffered propeller damage on the Adriatic Cargo (95m RoRo) yesterday off Comino. Vessel currently safe at anchor but inoperable. We need an emergency dry-dock slot WITHIN 5 DAYS to remove and replace prop, inspect shaft. Insurance pre-approved. Please confirm capacity and indicative timeline. Nautica Adriatic.`,
+    response: `INQUIRY ANALYSIS
+• Vessel: Adriatic Cargo (RoRo Ferry, 95m, Croatian)
+• Customer: Nautica Adriatic — first-time customer (€85k lifetime)
+• Urgency: EMERGENCY (within 5 days)
+• Scope: propeller removal + replacement + shaft inspection
+• Insurance pre-approved ✓
+
+SCHEDULE CHECK
+✗ Floating dock occupied: Grimaldi Eternity (until 28 May), MY Veritas (until 29 May), Sea Recovery I (until 1 Jun)
+✗ Cannot accommodate within 5-day window
+✓ Earliest slot: 2 Jun (after Sea Recovery I departs)
+
+SUGGESTED ACTION: COUNTER-OFFER
+Cannot meet 5-day deadline. Offer 2–6 Jun emergency slot.
+Estimated quote: €35,000–€48,000 (insurance work, prop service premium)
+Margin estimate: 30–34% (emergency-rate premium)
+
+DRAFT REPLY:
+————————————————————
+Dear Nautica Adriatic team,
+
+We acknowledge the urgency on Adriatic Cargo. Our floating dock is fully committed through 1 June (three vessels currently in dock).
+
+We can offer an emergency haul-out window 2–6 June. Given the work scope (prop removal + replacement + shaft inspection), we can mobilise the engineering crew on standby starting 30 May so we are ready the moment the dock clears.
+
+Indicative quote at emergency rates: €35,000–€48,000. Insurance liaison handled by our claims team directly.
+
+If 2 June is too late, we can recommend two alternative yards in Sicily that may have earlier capacity — happy to facilitate the referral.
+
+Best regards,
+[Mediterranean Refit Operations]
+————————————————————`
+  },
+  {
+    label: "MY Excelsior — 110m, 21 days",
+    text: `Good day. The owner of MY Excelsior (110m, German flag, GT 3,400) has requested a 21-day refit window beginning 2 June. Scope is comprehensive: full hull treatment, technical systems, coordination with interior contractors arriving on-site. Standard luxury yacht refit. Please advise availability and rates for a vessel of this size. Capt. Heinrich Vogel.`,
+    response: `INQUIRY ANALYSIS
+• Vessel: MY Excelsior (Super Yacht, 110m, GT 3,400, German flag)
+• Customer: Private owner — first contact
+• Requested window: 2 Jun – 23 Jun (21 days)
+• Scope: comprehensive refit (hull + technical + interior coordination)
+
+SCHEDULE CHECK
+⚠ Vessel length (110m) within dock capacity but unusually long for our slipway configuration
+⚠ 21-day occupancy = blocks all other repair work for 3 weeks (opportunity cost ~€180K in foregone repair revenue)
+✗ June already partially booked (MY Solitaire 18–21 Jun)
+
+SUGGESTED ACTION: ACCEPT WITH MODIFIED TERMS
+Cannot accept 2 Jun start (insufficient prep time for 110m vessel).
+Counter-offer: 8 Sep – 29 Sep (post-summer window, cooler weather better for hull coatings).
+
+Estimated quote: €280,000–€340,000 (21 days dock + crew + materials)
+Margin estimate: 15–18% (volume work, thin per-day margin offset by length)
+
+DRAFT REPLY:
+————————————————————
+Dear Captain Vogel,
+
+Thank you for considering our yard for the MY Excelsior refit. A vessel of this size and a 21-day comprehensive scope require dedicated planning.
+
+We cannot accept a 2 June start (insufficient lead time for vessel of this LOA, and June is partially committed). However we can offer 8–29 September — better seasonal conditions for hull coatings and we can mobilise the full senior team.
+
+Indicative budget range: €280,000–€340,000 depending on coating system, interior coordination complexity and any technical scope variations.
+
+Suggest a 90-minute planning call next week to scope the work in detail. We can also host the owner's representative at the yard for a site visit ahead of formal contract.
+
+Best regards,
+[Mediterranean Refit Operations]
+————————————————————`
+  }
+];
+function renderIntakeSamples() {
+  document.getElementById('intakeSamples').innerHTML = intakeSamples.map((s,i) =>
+    `<span class="sample-chip" data-i="${i}">${s.label}</span>`
+  ).join('');
+  document.querySelectorAll('#intakeSamples .sample-chip').forEach(c => {
+    c.addEventListener('click', () => {
+      document.getElementById('intakeText').value = intakeSamples[c.dataset.i].text;
+    });
+  });
+}
+document.getElementById('intakeRun').addEventListener('click', () => {
+  const txt = document.getElementById('intakeText').value.trim();
+  if (!txt) return;
+  // Match sample if pasted
+  const match = intakeSamples.find(s => txt.includes(s.text.slice(0, 50)));
+  let response;
+  if (match) {
+    response = match.response;
+  } else {
+    // Deterministic generic fallback - extract what we can
+    const vessel = (txt.match(/MY\s+\w+|M\/Y\s+\w+|[A-Z][a-z]+\s+(Star|Eternity|Spirit|Cargo|Pearl|Ferry)/) || ['Vessel from inquiry'])[0];
+    const days = (txt.match(/(\d+)\s*[- ]?day/i) || [null, '?'])[1];
+    response = `INQUIRY ANALYSIS
+• Vessel: ${vessel}
+• Requested window: parsed from inquiry text
+• Lead time: requires manual check against dock schedule
+• Channel: email
+
+SCHEDULE CHECK
+→ This is a custom inquiry. The AI requires the OpenAI/Anthropic key to produce a tailored analysis. The three sample inquiries above show the full agent in operation.
+
+SUGGESTED ACTION: REVIEW IN CONSULTATION WITH DOCK MANAGER
+
+In production, the agent will:
+1. Parse vessel name, type, LOA, requested dates, scope
+2. Query Odoo dock schedule for conflicts
+3. Pull customer lifetime value from Odoo CRM
+4. Cross-reference declined-log patterns for similar inquiries
+5. Draft reply in your house style with quote range and margin estimate
+6. Surface for your approval before sending`;
+  }
+  document.getElementById('intakeStatus').style.display = 'inline-flex';
+  const out = document.getElementById('intakeOut');
+  out.classList.remove('empty');
+  out.textContent = response;
+});
+document.getElementById('intakeClear').addEventListener('click', () => {
+  document.getElementById('intakeText').value = '';
+  document.getElementById('intakeOut').textContent = 'Output will appear here. AI extracts vessel type, dates, scope. Checks dock schedule. Drafts the reply.';
+  document.getElementById('intakeOut').classList.add('empty');
+  document.getElementById('intakeStatus').style.display = 'none';
+});
+
+// ============= AI YARD ASSISTANT =============
+const assistantQa = [
+  { q: "Which service line makes the most profit?",
+    a: "Salvage & Environmental. 12-month margin: €319K on €930K revenue = 34.3% margin. That is 3x the per-€ profitability of Ship Repair (12.6%). Salvage also runs at premium emergency rates and uses your floating dock for shorter windows.\n\nThe insight: every salvage day earns roughly 3x what a repair day earns per €. If we route 2 more salvage jobs through the dock per month, that is +€60K margin/month with no extra headcount." },
+  { q: "Why did revenue dip in March 2026?",
+    a: "A large salvage operation occupied the floating dock for an extended window. Repair revenue dropped to €152K (from €218K in February — down 30%). Salvage spiked to €142K (up 92%) which partially offset the drop.\n\nNet effect on revenue: -€56K vs prior month. But net effect on margin: +€31K, because salvage margin (42%) is much higher than repair margin (12%). The 'dip' was actually your most profitable repair month of the year." },
+  { q: "How many vessels did we decline this year?",
+    a: "YTD 2026: 17 vessels declined. Estimated lost revenue: €564K.\n\nFull last-12-months: 47 declined vessels, €1.5M lost revenue.\n\nFor context: your YTD margin earned is €394K. The revenue you declined is 143% of the margin you earned. Recovering just 25% of declined vessels would generate roughly €141K of incremental margin per year — without adding quay space." },
+  { q: "How much revenue did we lose by declining vessels?",
+    a: "€564K year-to-date 2026. €1.5M over the last 12 months.\n\nThe top reason: 'Quay capacity - no slot in requested window' (38% of declined). Second: 'Booking lead-time too short, under 7 days' (24%).\n\nBoth reasons are addressable with standardised intake + 14-day visibility on the dock schedule — neither requires more quay." },
+  { q: "Which customer is most valuable?",
+    a: "Azure Yacht Group (Monaco). Lifetime revenue €1.2M across 3 super yachts (MY Veritas, MY Celestia, and others). 100% repeat rate.\n\nSecond: Grimaldi Lines (Italy) at €820K across 4 vessels. Third: Anchor Yacht Services (Malta) at €680K, 6 vessels — your highest-frequency relationship.\n\nFor a strategic conversation: super yacht customers concentrate revenue (3 customers = €2.7M of your ~€4.7M annual) but ferries provide steady utilisation. Both matter." },
+  { q: "What is our average utilisation this year?",
+    a: "YTD 2026: 67% average across service lines.\n\nBreakdown: Ship Repair 75%, Salvage 65%, Catering 86%, Charter 55%, Dredging 47%.\n\nThe ceiling is around 85% (you need buffer for emergency salvage). So you have ~18 percentage points of utilisation headroom on the floating dock. At your average revenue per dock-day, that is potentially €600K–€800K of additional annual revenue — without adding a single square metre of quay." },
+  { q: "What is currently at the dock?",
+    a: "3 vessels in progress:\n• Grimaldi Eternity (RoRo Ferry, 211m) — in until 28 May, repair work\n• MY Veritas (Super Yacht, 88m) — in until 29 May, repair work\n• Sea Recovery I (Salvage Tug, 45m) — in until 1 Jun, salvage work\n\nNext arrivals: MY Solitaire (18 Jun), Maersk Valletta (12 Aug), Hellenic Spirit (1 Sep)." },
+  { q: "Should we add quay space?",
+    a: "Reframe the question.\n\nYou are at 67% average utilisation. You are turning vessels away because of scheduling overlaps — not because the dock is 100% full year-round.\n\nOption A (add quay): high capex, 12-24 month lead time, regulatory approval, €millions.\nOption B (reduce vessel cycle time 15%): zero capex, achievable in 90 days via standard work + better intake forecasting. Same throughput gain.\n\nMy recommendation: Option B first. If after 6 months of disciplined standard work you are still capacity-bound at 85%+ utilisation, then Option A becomes a real conversation." },
+  { q: "How long is the average dock turnaround?",
+    a: "Calculated from dock_schedule completion data:\n• Super yachts: 7.4 days average\n• Ferries: 11.2 days average\n• Patrol vessels: 4.6 days average\n• Salvage jobs: 8.8 days average\n\nThe single biggest improvement target is ferries. A 15% reduction in ferry turnaround (from 11.2 to 9.5 days) frees roughly 24 extra dock-days per year — enough to take on 3-4 additional vessels." },
+  { q: "What does the Film Services line do?",
+    a: "Currently bundled under Charter & Towing in the P&L. Med Film Productions is a recurring customer using your vessels and crew as floating sets for Mediterranean shoots.\n\nIt is a small line (under €60K/year revenue) but high visibility and zero competition in Malta. Worth tracking separately in Odoo so you can see its true margin." },
+  { q: "What is the Hephaestus salvage you keep mentioning?",
+    a: "The MY Atlas was a chartered vessel that ran aground in heavy weather. The yard led the salvage operation. In this dashboard, the equivalent event is the March 2026 salvage spike (€142K revenue, 42% margin) that occupied the floating dock and reshaped that month's P&L." }
+];
+function renderAssistantSamples() {
+  document.getElementById('assistantSamples').innerHTML = assistantQa.slice(0, 6).map((qa,i) =>
+    `<span class="sample-chip" data-q="${qa.q.replace(/"/g, '&quot;')}">${qa.q}</span>`
+  ).join('');
+  document.querySelectorAll('#assistantSamples .sample-chip').forEach(c => {
+    c.addEventListener('click', () => {
+      document.getElementById('chatInput').value = c.dataset.q;
+      sendChat();
+    });
+  });
+}
+function pushMsg(role, text) {
+  const w = document.getElementById('chatWindow');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  w.appendChild(div);
+  w.scrollTop = w.scrollHeight;
+}
+function findAnswer(q) {
+  const qLower = q.toLowerCase();
+  // Exact match first
+  let match = assistantQa.find(qa => qa.q.toLowerCase() === qLower);
+  if (match) return match.a;
+  // Keyword match
+  const scored = assistantQa.map(qa => {
+    const words = qa.q.toLowerCase().split(/\W+/).filter(w => w.length > 3);
+    const score = words.filter(w => qLower.includes(w)).length;
+    return { qa, score };
+  }).sort((a,b) => b.score - a.score);
+  if (scored[0].score >= 2) return scored[0].qa.a;
+  return `In production this assistant uses the LLM key you connect (OpenAI or Anthropic) to answer any question grounded in your live Odoo data. The 11 sample questions above show the kind of reasoning the agent performs.\n\nYour question: "${q}"\nClosest match in demo library: "${scored[0].qa.q}"\n\nTry one of the sample questions to see the assistant in full operation.`;
+}
+function sendChat() {
+  const inp = document.getElementById('chatInput');
+  const q = inp.value.trim();
+  if (!q) return;
+  pushMsg('user', q);
+  inp.value = '';
+  setTimeout(() => pushMsg('ai', findAnswer(q)), 400);
+}
+document.getElementById('chatSend').addEventListener('click', sendChat);
+document.getElementById('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+
+// ============= INIT =============
+(async function init() {
+  try {
+    await loadOverview();
+    await loadServices();
+    await loadDeclined();
+    await loadDock();
+    renderIntakeSamples();
+    renderAssistantSamples();
+    pushMsg('ai', 'Welcome. I am the Mediterranean Refit Yard Assistant. I read your Odoo data and answer in plain English. Try one of the sample questions, or ask your own.');
+  } catch (e) {
+    console.error(e);
+    alert('Error loading data: ' + e.message);
+  }
+})();
+</script>
+
+</body>
+</html>
